@@ -1,42 +1,34 @@
 from db.run_sql import run_sql
 from models.tag import Tag
 
+
 def save(tag):
     sql = "INSERT INTO tags (name, activated_tag) VALUES (%s, %s) RETURNING id"
     values = [tag.name, tag.activated]
     results = run_sql(sql, values)
-    id = results[0]['id']
-    tag.id = id
+    tag.id = results[0]["id"]
+
 
 def select_all():
-    tags = []
+    results = run_sql("SELECT * FROM tags ORDER BY name")
+    return [Tag(row["name"], row["activated_tag"], row["id"]) for row in results]
 
-    sql = "SELECT * FROM tags"
-    results = run_sql(sql)
-
-    for row in results:
-        tag = Tag(row['name'], row['activated_tag'], row['id'])
-        tags.append(tag)
-    return tags
 
 def delete_all():
-    sql = "DELETE FROM tags"
-    run_sql(sql)
+    run_sql("DELETE FROM tags")
+
 
 def select(id):
-    tag = None 
-    sql = "SELECT * FROM tags WHERE id = %s"
-    values = [id]
-    results = run_sql(sql, values)
-    if results:
-        result = results[0]
-        tag = Tag(result["name"], result["activated_tag"], result["id"])
-    return tag
+    results = run_sql("SELECT * FROM tags WHERE id = %s", [id])
+    if not results:
+        return None
+    row = results[0]
+    return Tag(row["name"], row["activated_tag"], row["id"])
+
 
 def delete(id):
-    sql = "DELETE FROM tags WHERE id = %s"
-    values = [id]
-    run_sql(sql, values)
+    run_sql("DELETE FROM tags WHERE id = %s", [id])
+
 
 def update(tag):
     sql = "UPDATE tags SET (name, activated_tag) = (%s, %s) WHERE id = %s"

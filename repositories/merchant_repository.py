@@ -1,42 +1,34 @@
 from db.run_sql import run_sql
 from models.merchant import Merchant
 
+
 def save(merchant):
     sql = "INSERT INTO merchants (name, activated_merchant) VALUES (%s, %s) RETURNING id"
     values = [merchant.name, merchant.activated]
     results = run_sql(sql, values)
-    id = results[0]['id']
-    merchant.id = id
+    merchant.id = results[0]["id"]
+
 
 def select_all():
-    merchants = []
+    results = run_sql("SELECT * FROM merchants ORDER BY name")
+    return [Merchant(row["name"], row["activated_merchant"], row["id"]) for row in results]
 
-    sql = "SELECT * FROM merchants"
-    results = run_sql(sql)
-
-    for row in results:
-        merchant = Merchant(row['name'], row['activated_merchant'], row['id'])
-        merchants.append(merchant)
-    return merchants
 
 def delete_all():
-    sql = "DELETE FROM merchants"
-    run_sql(sql)
+    run_sql("DELETE FROM merchants")
+
 
 def select(id):
-    merchant = None 
-    sql = "SELECT * FROM merchants WHERE id = %s"
-    values = [id]
-    results = run_sql(sql, values)
-    if results:
-        result = results[0]
-        merchant = Merchant(result["name"], result["activated_merchant"], result["id"])
-    return merchant
+    results = run_sql("SELECT * FROM merchants WHERE id = %s", [id])
+    if not results:
+        return None
+    row = results[0]
+    return Merchant(row["name"], row["activated_merchant"], row["id"])
+
 
 def delete(id):
-    sql = "DELETE FROM merchants WHERE id = %s"
-    values = [id]
-    run_sql(sql, values)
+    run_sql("DELETE FROM merchants WHERE id = %s", [id])
+
 
 def update(merchant):
     sql = "UPDATE merchants SET (name, activated_merchant) = (%s, %s) WHERE id = %s"
