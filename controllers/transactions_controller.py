@@ -1,78 +1,74 @@
-from flask import Flask, render_template, request, redirect, Blueprint
-from models.transaction import Transaction
-from models.tag import Tag
-from models.merchant import Merchant
-import repositories.transaction_repository as transaction_repository
-import repositories.tag_repository as tag_repository
-import repositories.merchant_repository as merchant_repository
 import datetime
-import pdb
+
+from flask import Blueprint, flash, redirect, render_template, request
+
+import repositories.merchant_repository as merchant_repository
+import repositories.tag_repository as tag_repository
+import repositories.transaction_repository as transaction_repository
+from controllers.form_helpers import parse_money, parse_optional_int
+from models.transaction import Transaction
 
 transactions_blueprint = Blueprint("spending_summary", __name__)
 
+
+# INDEX: filters and sort order are query parameters, so a filtered view can be bookmarked
+# and sorting keeps the current filters.
 @transactions_blueprint.route("/spending_summary")
 def transactions():
-    transactions = transaction_repository.select_all()
-    tags = tag_repository.select_all()
-    merchants = merchant_repository.select_all()
-    total = transaction_repository.total_sum()
-    return render_template("transaction/index.html", transactions = transactions, tags = tags, merchants = merchants, total = total)
+    tag_id = parse_optional_int(request.args.get("tag_id"))
+    merchant_id = parse_optional_int(request.args.get("merchant_id"))
+    sort = request.args.get("sort", "desc")
+    if sort not in transaction_repository.SORT_ORDERS:
+        sort = "desc"
+
+    return render_template(
+        "transaction/index.html",
+        transactions=transaction_repository.select_all(tag_id, merchant_id, sort),
+        total=transaction_repository.total(tag_id, merchant_id),
+        tags=tag_repository.select_all(),
+        merchants=merchant_repository.select_all(),
+        selected_tag_id=tag_id,
+        selected_merchant_id=merchant_id,
+        sort=sort,
+    )
+
 
 # NEW
 @transactions_blueprint.route("/spending_summary/new")
 def new_transaction():
-    tags = tag_repository.select_all()
-    merchants = merchant_repository.select_all()
+    tags = [tag for tag in tag_repository.select_all() if tag.activated]
+    merchants = [merchant for merchant in merchant_repository.select_all() if merchant.activated]
     return render_template("transaction/new.html", merchants=merchants, tags=tags)
+
 
 # CREATE
 @transactions_blueprint.route("/spending_summary", methods=["POST"])
 def create_transaction():
-    amount = request.form["amount"]
-    merchant_id = request.form["merchant_id"]
-    tag_id = request.form["tag_id"]
-    date = request.form["transaction_date"]
-    split_date = date.split('-')
-    merchant = merchant_repository.select(merchant_id)
-    tag = tag_repository.select(tag_id)
-    date = datetime.date(int(split_date[0]), int(split_date[1]), int(split_date[2]))
-    new_transaction = Transaction(amount,merchant,tag, date)
-    transaction_repository.save(new_transaction)
+    errors = []
+
+    amount = parse_money(request.form.get("amount", ""))
+    if amount is None:
+        errors.append("Enter an amount of 0 or more, with at most 2 decimal places.")
+
+    merchant_id = parse_optional_int(request.form.get("merchant_id"))
+    merchant = merchant_repository.select(merchant_id) if merchant_id is not None else None
+    if merchant is None:
+        errors.append("Choose a merchant.")
+
+    tag_id = parse_optional_int(request.form.get("tag_id"))
+    tag = tag_repository.select(tag_id) if tag_id is not None else None
+    if tag is None:
+        errors.append("Choose a tag.")
+
+    try:
+        date = datetime.date.fromisoformat(request.form.get("transaction_date", ""))
+    except ValueError:
+        errors.append("Choose a date.")
+
+    if errors:
+        for error in errors:
+            flash(error, "error")
+        return redirect("/spending_summary/new")
+
+    transaction_repository.save(Transaction(amount, merchant, tag, date))
     return redirect("/spending_summary")
-
-# SORT(ascend)
-@transactions_blueprint.route("/spending_summary/sort_ascend")
-def sort_transactions_ascend():
-    transactions = transaction_repository.select_all_sort_ascend()
-    tags = tag_repository.select_all()
-    merchants = merchant_repository.select_all()
-    total = transaction_repository.total_sum()
-    return render_template("transaction/index.html", transactions = transactions, tags = tags, merchants = merchants, total = total)
-
-# SORT(descend)
-@transactions_blueprint.route("/spending_summary/sort_descend")
-def sort_transactions_descend():
-    transactions = transaction_repository.select_all_sort_descend()
-    tags = tag_repository.select_all()
-    merchants = merchant_repository.select_all()
-    total = transaction_repository.total_sum()
-    return render_template("transaction/index.html", transactions = transactions, tags = tags, merchants = merchants, total = total)
-
-# Filter tags
-@transactions_blueprint.route("/spending_summary/filter", methods =['POST'])
-def filter_transactions_tags_merchants():
-    all_transactions = transaction_repository.select_all()
-    tag_id = request.form["tag_id"]
-    tag = tag_repository.select(tag_id)
-    tags = tag_repository.select_all()
-    merchant_id = request.form["merchant_id"]
-    merchant = merchant_repository.select(merchant_id)
-    merchants = merchant_repository.select_all()
-    total = 0
-    filtered_transactions = []
-    for transaction in all_transactions:
-        if transaction.tag.id == int(tag_id) and transaction.merchant.id == int(merchant_id):
-            filtered_transactions.append(transaction)
-            total += transaction.amount
-    
-    return render_template("transaction/filter.html", transactions = filtered_transactions, tags = tags, tag=tag, merchant=merchant, merchants = merchants, total = total)

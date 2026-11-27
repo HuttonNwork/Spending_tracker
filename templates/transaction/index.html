@@ -33,47 +33,37 @@
                 Sorts
             </div>
             <div class = "sort_options">
-                <a href="/spending_summary/sort_ascend">
+                <!-- Sort links keep whichever filters are currently applied -->
+                <a href="{{ url_for('spending_summary.transactions', tag_id=selected_tag_id, merchant_id=selected_merchant_id, sort='asc') }}">
                     <button class="btn btn-primary btn-lg">Sort (date ascending)</button>
                 </a>
-                <a href="/spending_summary/sort_descend">
+                <a href="{{ url_for('spending_summary.transactions', tag_id=selected_tag_id, merchant_id=selected_merchant_id, sort='desc') }}">
                     <button class="btn btn-primary btn-lg">Sort (date descending)</button>
                 </a>
             </div>
         </div>
-        <!-- <select name="months" id="months">
-            <option value="">All months</option>
-            <option value="January">January</option>
-            <option value="February">February</option>
-            <option value="March">March</option>
-            <option value="April">April</option>
-            <option value="May">May</option>
-            <option value="June">June</option>
-            <option value="July">July</option>
-            <option value="August">August</option>
-            <option value="September">September</option>
-            <option value="October">October</option>
-            <option value="November">November</option>
-            <option value="December">December</option>
-        </select> -->
         <div class= "filters">
             <div class = "sort_filter_title">
                 Filters
             </div>
-            <form action="/spending_summary/filter" method="POST">
-                <select name="tag_id" id="tag">
-                    <option selected disabled>All tags</option>
+            <form action="/spending_summary" method="GET">
+                <input type="hidden" name="sort" value="{{ sort }}">
+                <select name="tag_id" id="tag" aria-label="Tag">
+                    <option value="">All tags</option>
                     {% for tag in tags %}
-                        <option value={{tag.id}}>{{tag.name}}</option>
+                        <option value="{{ tag.id }}" {% if tag.id == selected_tag_id %}selected{% endif %}>{{ tag.name }}</option>
                     {% endfor %}
                 </select>
-                <select name="merchant_id" id="merchant">
-                    <option selected disabled>All merchants</option>
+                <select name="merchant_id" id="merchant" aria-label="Merchant">
+                    <option value="">All merchants</option>
                     {% for merchant in merchants %}
-                        <option value = {{merchant.id}}>{{merchant.name}}</option>
+                        <option value="{{ merchant.id }}" {% if merchant.id == selected_merchant_id %}selected{% endif %}>{{ merchant.name }}</option>
                     {% endfor %}
                 </select>
                 <input type="submit" value="Filter">
+                {% if selected_tag_id or selected_merchant_id %}
+                    <a class="clear_filters" href="{{ url_for('spending_summary.transactions', sort=sort) }}">Clear filters</a>
+                {% endif %}
             </form>
         </div>
     </section>
@@ -93,7 +83,11 @@
                 <td>{{ transaction.tag.name }}</td>
                 <td>{{ transaction.merchant.name }}</td>
                 <td>{{ transaction.date.strftime("%b %d %Y") }}</td>
-                <td>{{ transaction.amount }}</td>
+                <td>£{{ "%.2f"|format(transaction.amount) }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="4">No transactions match these filters.</td>
             </tr>
             {% endfor %}
             <tr class = "blank_row">
@@ -106,14 +100,11 @@
                 <td></td>
                 <td></td>
                 <td class="total_cell">Total:</td>
-                <td>{{ total }}</td>
+                <td>£{{ "%.2f"|format(total) }}</td>
             </tr>
         </table>
     </section>
     <a class = "new_transaction" href="/spending_summary/new">
         <button class="btn btn-primary btn-lg">New transaction</button>
     </a>
-    <p id = "budget">
-        Budget: {{ budget }}
-    </p>
 {% endblock content %}
